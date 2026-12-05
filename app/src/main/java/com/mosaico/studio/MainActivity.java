@@ -165,7 +165,7 @@ public class MainActivity extends AppCompatActivity {
                     if (cands.isEmpty()) cands.add(dists.get(0)[1]);
                     int elegido = cands.get(rnd.nextInt(Math.min(5, cands.size())));
                     grid[y][x] = elegido;
-                    paint.setColorFilter(new PorterDuffColorFilter(Color.argb(72, rO, gO, bO), PorterDuff.Mode.SRC_ATOP));
+                    paint.setColorFilter(new PorterDuffColorFilter(Color.argb(110, rO, gO, bO), PorterDuff.Mode.SRC_ATOP));
                     canvas.drawBitmap(piezas.get(elegido), x * tam, y * tam, paint);
                 }
             }
