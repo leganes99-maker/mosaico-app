@@ -49,7 +49,7 @@ public class MainActivity extends AppCompatActivity {
         btnGenerar = findViewById(R.id.btnGenerar);
 
         seekDetalle.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar s, int p, boolean u) { txtDetalle.setText("Detalle: " + (35 + p) + " cols"); }
+            public void onProgressChanged(SeekBar s, int p, boolean u) { txtDetalle.setText("Detalle: " + (50 + p) + " cols"); }
             public void onStartTrackingTouch(SeekBar s) {}
             public void onStopTrackingTouch(SeekBar s) {}
         });
@@ -65,14 +65,14 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         btnGenerar.setEnabled(false);
-        int columnas = 35 + seekDetalle.getProgress();
-        txtEstado.setText("Cargando y analizando fotos... Espera.");
+        int columnas = 50 + seekDetalle.getProgress();
+        txtEstado.setText("Analizando fotos en alta definición... Espera.");
         new Thread(() -> procesarMosaico(columnas)).start();
     }
 
     private void procesarMosaico(int columnas) {
         try {
-            int tamPieza = 72;
+            int tamPieza = columnas >= 120 ? 80 : 96;
             DocumentFile dir = DocumentFile.fromTreeUri(this, uriCarpetaPiezas);
             List<Bitmap> piezas = new ArrayList<>();
             List<int[]> colores = new ArrayList<>();
@@ -81,14 +81,16 @@ public class MainActivity extends AppCompatActivity {
                 for (DocumentFile f : dir.listFiles()) {
                     if (f.isFile() && f.getType() != null && f.getType().startsWith("image/")) {
                         try (InputStream is = getContentResolver().openInputStream(f.getUri())) {
-                            Bitmap raw = BitmapFactory.decodeStream(is);
+                            BitmapFactory.Options opts = new BitmapFactory.Options();
+                            opts.inSampleSize = 2;
+                            Bitmap raw = BitmapFactory.decodeStream(is, null, opts);
                             if (raw != null) {
                                 int lado = Math.min(raw.getWidth(), raw.getHeight());
                                 Bitmap crop = Bitmap.createBitmap(raw, (raw.getWidth()-lado)/2, (raw.getHeight()-lado)/2, lado, lado);
                                 Bitmap esc = Bitmap.createScaledBitmap(crop, tamPieza, tamPieza, true);
                                 piezas.add(esc);
                                 colores.add(colorMedio(esc));
-                                if (piezas.size() >= 250) break;
+                                if (piezas.size() >= 350) break;
                             }
                         } catch (Exception ignored) {}
                     }
@@ -100,7 +102,7 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
 
-            runOnUiThread(() -> txtEstado.setText("Armando mosaico HD con " + piezas.size() + " fotos..."));
+            runOnUiThread(() -> txtEstado.setText("Ensamblando Ultra HD (" + columnas + " cols)..."));
             Bitmap baseOrig;
             try (InputStream is = getContentResolver().openInputStream(uriFotoPrincipal)) {
                 baseOrig = BitmapFactory.decodeStream(is);
@@ -110,8 +112,9 @@ public class MainActivity extends AppCompatActivity {
 
             Bitmap lienzo = Bitmap.createBitmap(columnas * tamPieza, filas * tamPieza, Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(lienzo);
-            Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+            Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
             int[][] grid = new int[filas][columnas];
+            for (int[] row : grid) Arrays.fill(row, -1);
             Random rnd = new Random();
 
             for (int y = 0; y < filas; y++) {
@@ -129,34 +132,43 @@ public class MainActivity extends AppCompatActivity {
                     int minD = dists.get(0)[0];
                     List<Integer> cands = new ArrayList<>();
                     for (int[] item : dists) {
-                        if (item[0] <= minD + 3500 && cands.size() < 8) {
+                        if (item[0] <= minD + 4500 && cands.size() < 12) {
                             int idx = item[1];
-                            boolean pegado = (x > 0 && grid[y][x-1] == idx) || (y > 0 && grid[y-1][x] == idx);
-                            if (!pegado) cands.add(idx);
+                            boolean cerca = false;
+                            for (int dy = -2; dy <= 0; dy++) {
+                                for (int dx = -2; dx <= 2; dx++) {
+                                    int ny = y + dy, nx = x + dx;
+                                    if (ny >= 0 && nx >= 0 && nx < columnas && grid[ny][nx] == idx) {
+                                        cerca = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (!cerca) cands.add(idx);
                         }
                     }
                     if (cands.isEmpty()) cands.add(dists.get(0)[1]);
-                    int elegido = cands.get(rnd.nextInt(Math.min(4, cands.size())));
+                    int elegido = cands.get(rnd.nextInt(Math.min(5, cands.size())));
                     grid[y][x] = elegido;
 
-                    paint.setColorFilter(new PorterDuffColorFilter(Color.argb(115, rO, gO, bO), PorterDuff.Mode.SRC_ATOP));
+                    paint.setColorFilter(new PorterDuffColorFilter(Color.argb(72, rO, gO, bO), PorterDuff.Mode.SRC_ATOP));
                     canvas.drawBitmap(piezas.get(elegido), x * tamPieza, y * tamPieza, paint);
                 }
             }
 
-            String nombre = "Mosaico_" + System.currentTimeMillis() + ".jpg";
+            String nombre = "Mosaico_UHD_" + System.currentTimeMillis() + ".jpg";
             ContentValues cv = new ContentValues();
             cv.put(MediaStore.Images.Media.DISPLAY_NAME, nombre);
             cv.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
             cv.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Mosaicos");
             Uri outUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
             try (OutputStream os = getContentResolver().openOutputStream(outUri)) {
-                lienzo.compress(Bitmap.CompressFormat.JPEG, 94, os);
+                lienzo.compress(Bitmap.CompressFormat.JPEG, 95, os);
             }
 
             runOnUiThread(() -> {
                 imgPreview.setImageBitmap(lienzo);
-                txtEstado.setText("¡Guardado en Galería (Pictures/Mosaicos)!");
+                txtEstado.setText("¡Ultra HD guardado en Pictures/Mosaicos!");
                 btnGenerar.setEnabled(true);
             });
         } catch (Exception e) {

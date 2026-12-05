@@ -9,12 +9,12 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="MOSAICO STUDIO HD"
+        android:text="MOSAICO STUDIO ULTRA HD"
         android:textColor="#FFFFFF"
-        android:textSize="22sp"
+        android:textSize="20sp"
         android:textStyle="bold"
         android:gravity="center"
-        android:paddingBottom="12dp" />
+        android:paddingBottom="10dp" />
 
     <ImageView
         android:id="@+id/imgPreview"
@@ -30,9 +30,9 @@
         android:layout_height="wrap_content"
         android:text="Elige la foto principal y la carpeta con piezas"
         android:textColor="#B0B8C8"
-        android:textSize="14sp"
+        android:textSize="13sp"
         android:gravity="center"
-        android:padding="10dp" />
+        android:padding="8dp" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -45,17 +45,17 @@
             android:id="@+id/txtDetalle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Detalle: 65 cols"
+            android:text="Detalle: 110 cols"
             android:textColor="#FFFFFF"
-            android:textSize="14sp" />
+            android:textSize="13sp" />
 
         <SeekBar
             android:id="@+id/seekDetalle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:max="65"
-            android:progress="30" />
+            android:max="110"
+            android:progress="60" />
     </LinearLayout>
 
     <LinearLayout
@@ -72,6 +72,8 @@
             android:layout_marginEnd="6dp"
             android:backgroundTint="#2E6CE6"
             android:text="1. Foto Principal"
+            android:textSize="12sp"
+            android:maxLines="1"
             android:textColor="#FFFFFF" />
 
         <Button
@@ -82,16 +84,18 @@
             android:layout_marginStart="6dp"
             android:backgroundTint="#2E8B6E"
             android:text="2. Carpeta Piezas"
+            android:textSize="12sp"
+            android:maxLines="1"
             android:textColor="#FFFFFF" />
     </LinearLayout>
 
     <Button
         android:id="@+id/btnGenerar"
         android:layout_width="match_parent"
-        android:layout_height="58dp"
+        android:layout_height="56dp"
         android:backgroundTint="#E66C24"
-        android:text="CREAR MOSAICO HD"
+        android:text="CREAR MOSAICO ULTRA HD"
         android:textColor="#FFFFFF"
-        android:textSize="16sp"
+        android:textSize="15sp"
         android:textStyle="bold" />
 </LinearLayout>
