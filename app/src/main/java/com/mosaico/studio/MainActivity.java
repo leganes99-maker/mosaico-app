@@ -1,6 +1,7 @@
 package com.mosaico.studio;
 
 import android.content.ContentValues;
+import android.content.Intent;
 import android.graphics.*;
 import android.net.Uri;
 import android.os.*;
@@ -17,24 +18,32 @@ public class MainActivity extends AppCompatActivity {
     private ImageView imgPreview;
     private TextView txtEstado, txtDetalle;
     private SeekBar seekDetalle;
-    private Button btnGenerar;
+    private Button btnGenerar, btnFoto, btnCarpeta;
     private Uri uriFotoPrincipal = null;
     private Uri uriCarpetaPiezas = null;
+    private boolean procesando = false;
 
-    private final ActivityResultLauncher<String> selectorFoto = registerForActivityResult(
-        new ActivityResultContracts.GetContent(), uri -> {
+    private final ActivityResultLauncher<String[]> selectorFoto = registerForActivityResult(
+        new ActivityResultContracts.OpenDocument(), uri -> {
             if (uri != null) {
+                try {
+                    getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (Exception ignored) {}
                 uriFotoPrincipal = uri;
+                imgPreview.setImageURI(null);
                 imgPreview.setImageURI(uri);
-                txtEstado.setText("Foto principal cargada.");
+                txtEstado.setText("Foto principal lista. Puedes cambiarla cuando quieras.");
             }
         });
 
     private final ActivityResultLauncher<Uri> selectorCarpeta = registerForActivityResult(
         new ActivityResultContracts.OpenDocumentTree(), uri -> {
             if (uri != null) {
+                try {
+                    getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (Exception ignored) {}
                 uriCarpetaPiezas = uri;
-                txtEstado.setText("Carpeta de piezas seleccionada.");
+                txtEstado.setText("Carpeta de piezas lista.");
             }
         });
 
@@ -47,6 +56,8 @@ public class MainActivity extends AppCompatActivity {
         txtDetalle = findViewById(R.id.txtDetalle);
         seekDetalle = findViewById(R.id.seekDetalle);
         btnGenerar = findViewById(R.id.btnGenerar);
+        btnFoto = findViewById(R.id.btnFoto);
+        btnCarpeta = findViewById(R.id.btnCarpeta);
 
         seekDetalle.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar s, int p, boolean u) { txtDetalle.setText("Detalle: " + (50 + p) + " cols"); }
@@ -54,25 +65,42 @@ public class MainActivity extends AppCompatActivity {
             public void onStopTrackingTouch(SeekBar s) {}
         });
 
-        findViewById(R.id.btnFoto).setOnClickListener(v -> selectorFoto.launch("image/*"));
-        findViewById(R.id.btnCarpeta).setOnClickListener(v -> selectorCarpeta.launch(null));
+        btnFoto.setOnClickListener(v -> { if (!procesando) selectorFoto.launch(new String[]{"image/*"}); });
+        btnCarpeta.setOnClickListener(v -> { if (!procesando) selectorCarpeta.launch(null); });
         btnGenerar.setOnClickListener(v -> iniciarProceso());
     }
 
     private void iniciarProceso() {
+        if (procesando) return;
         if (uriFotoPrincipal == null || uriCarpetaPiezas == null) {
             txtEstado.setText("¡Elige primero la Foto Principal y la Carpeta de Piezas!");
             return;
         }
+        procesando = true;
         btnGenerar.setEnabled(false);
+        btnFoto.setEnabled(false);
+        btnCarpeta.setEnabled(false);
         int columnas = 50 + seekDetalle.getProgress();
         txtEstado.setText("Analizando fotos en alta definición... Espera.");
         new Thread(() -> procesarMosaico(columnas)).start();
     }
 
+    private void finalizarUI(String mensaje, Bitmap previewSegura) {
+        runOnUiThread(() -> {
+            if (previewSegura != null) {
+                imgPreview.setImageBitmap(previewSegura);
+            }
+            txtEstado.setText(mensaje);
+            procesando = false;
+            btnGenerar.setEnabled(true);
+            btnFoto.setEnabled(true);
+            btnCarpeta.setEnabled(true);
+        });
+    }
+
     private void procesarMosaico(int columnas) {
         try {
-            int tamPieza = columnas >= 120 ? 80 : 96;
+            int tamPieza = columnas >= 120 ? 72 : 96;
             DocumentFile dir = DocumentFile.fromTreeUri(this, uriCarpetaPiezas);
             List<Bitmap> piezas = new ArrayList<>();
             List<int[]> colores = new ArrayList<>();
@@ -88,6 +116,8 @@ public class MainActivity extends AppCompatActivity {
                                 int lado = Math.min(raw.getWidth(), raw.getHeight());
                                 Bitmap crop = Bitmap.createBitmap(raw, (raw.getWidth()-lado)/2, (raw.getHeight()-lado)/2, lado, lado);
                                 Bitmap esc = Bitmap.createScaledBitmap(crop, tamPieza, tamPieza, true);
+                                if (crop != raw) crop.recycle();
+                                raw.recycle();
                                 piezas.add(esc);
                                 colores.add(colorMedio(esc));
                                 if (piezas.size() >= 350) break;
@@ -98,7 +128,7 @@ public class MainActivity extends AppCompatActivity {
             }
 
             if (piezas.isEmpty()) {
-                runOnUiThread(() -> { txtEstado.setText("No hay imágenes en esa carpeta."); btnGenerar.setEnabled(true); });
+                finalizarUI("No hay imágenes válidas en esa carpeta.", null);
                 return;
             }
 
@@ -109,8 +139,9 @@ public class MainActivity extends AppCompatActivity {
             }
             int filas = Math.max(1, (int) (columnas * ((float) baseOrig.getHeight() / baseOrig.getWidth())));
             Bitmap basePeq = Bitmap.createScaledBitmap(baseOrig, columnas, filas, true);
+            baseOrig.recycle();
 
-            Bitmap lienzo = Bitmap.createBitmap(columnas * tamPieza, filas * tamPieza, Bitmap.Config.ARGB_8888);
+            Bitmap lienzo = Bitmap.createBitmap(columnas * tamPieza, filas * tamPieza, Bitmap.Config.RGB_565);
             Canvas canvas = new Canvas(lienzo);
             Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
             int[][] grid = new int[filas][columnas];
@@ -156,6 +187,9 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
 
+            basePeq.recycle();
+            for (Bitmap p : piezas) p.recycle();
+
             String nombre = "Mosaico_UHD_" + System.currentTimeMillis() + ".jpg";
             ContentValues cv = new ContentValues();
             cv.put(MediaStore.Images.Media.DISPLAY_NAME, nombre);
@@ -166,13 +200,19 @@ public class MainActivity extends AppCompatActivity {
                 lienzo.compress(Bitmap.CompressFormat.JPEG, 95, os);
             }
 
-            runOnUiThread(() -> {
-                imgPreview.setImageBitmap(lienzo);
-                txtEstado.setText("¡Ultra HD guardado en Pictures/Mosaicos!");
-                btnGenerar.setEnabled(true);
-            });
-        } catch (Exception e) {
-            runOnUiThread(() -> { txtEstado.setText("Error: " + e.getMessage()); btnGenerar.setEnabled(true); });
+            int maxPrev = 1400;
+            float escPrev = Math.min(1f, (float) maxPrev / Math.max(lienzo.getWidth(), lienzo.getHeight()));
+            Bitmap preview = Bitmap.createScaledBitmap(lienzo,
+
+
+cat << 'EOF' >> app/src/main/java/com/mosaico/studio/MainActivity.java
+                Math.max(1, (int)(lienzo.getWidth() * escPrev)),
+                Math.max(1, (int)(lienzo.getHeight() * escPrev)), true);
+            lienzo.recycle();
+
+            finalizarUI("¡Guardado en Galería! Elige otra foto o crea otro.", preview);
+        } catch (Throwable e) {
+            finalizarUI("Error: " + e.getMessage(), null);
         }
     }
 
