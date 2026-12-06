@@ -175,9 +175,12 @@ public class MainActivity extends AppCompatActivity {
 
             ContentValues cv = new ContentValues();
             cv.put(MediaStore.Images.Media.DISPLAY_NAME, "Mosaico_UHD_" + System.currentTimeMillis() + ".jpg");
-            cv.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-            cv.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Mosaicos");
+                        cv.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                cv.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Mosaicos");
+            }
             Uri outUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+
             try (OutputStream os = getContentResolver().openOutputStream(outUri)) { lienzo.compress(Bitmap.CompressFormat.JPEG, 95, os); }
 
             float esc = Math.min(1f, 1400f / Math.max(lienzo.getWidth(), lienzo.getHeight()));
